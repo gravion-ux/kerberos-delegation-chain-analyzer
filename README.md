@@ -1,5 +1,7 @@
 # Kerberos Delegation Chain Analyzer
 
+**Active Directory Kerberos delegation abuse, RBCD and S4U attack-path analysis — find every chain to Domain Admin and the smallest fix-set that breaks them all.**
+
 Offline analysis of Active Directory **Kerberos delegation abuse chains** —
 unconstrained delegation, constrained delegation (S4U2Self/S4U2Proxy), and
 resource-based constrained delegation (RBCD) — from a JSON snapshot.
@@ -159,3 +161,11 @@ python3 -m unittest -v   # 31 tests, stdlib only
   on accounts holding delegation rights.
 - Re-run the analyzer after each change; `--fail-on-chain` gates CI on a
   fresh snapshot export.
+
+## Who is this for
+
+Red teamers and AD security auditors who need to prove delegation risk with concrete attack chains, and defenders who want the minimum set of fixes instead of a flat findings list.
+
+**Keywords:** Kerberos delegation abuse, resource-based constrained delegation (RBCD), constrained delegation S4U2Self/S4U2Proxy, unconstrained delegation, Active Directory privilege escalation, Domain Admin attack path, AD security audit.
+
+Built by Priyanshu Kumar Thakur — https://gravion-ux.github.io/portfolio/
