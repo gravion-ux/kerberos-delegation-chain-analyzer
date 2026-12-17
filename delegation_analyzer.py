@@ -11,6 +11,8 @@ License: MIT
 """
 from __future__ import annotations
 
+__version__ = "1.0.0"
+
 import argparse
 import itertools
 import json
@@ -447,6 +449,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
         description="Offline Kerberos delegation abuse-chain analyzer "
                     "(unconstrained / constrained S4U / RBCD).")
+    ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     ap.add_argument("snapshot", help="JSON snapshot of delegation-relevant AD data")
     ap.add_argument("--from", dest="start", default=None,
                     help="only chains starting at this principal")

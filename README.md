@@ -1,17 +1,33 @@
 # Kerberos Delegation Chain Analyzer
 
-**Active Directory Kerberos delegation abuse, RBCD and S4U attack-path analysis — find every chain to Domain Admin and the smallest fix-set that breaks them all.**
+[![CI](https://github.com/gravion-ux/kerberos-delegation-chain-analyzer/actions/workflows/ci.yml/badge.svg)](https://github.com/gravion-ux/kerberos-delegation-chain-analyzer/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
+
+**Your AD delegation settings look harmless one by one. Chained together,
+they hand an attacker Domain Admin. This tool finds every such chain — and
+the smallest set of fixes that breaks them all.**
+
+In the bundled sample, **7 separate domain-compromise chains** exist, and
+the exact minimum remediation is just **2 fixes**:
+remove delegation from `WEB01$` and `backup-admin` — 7 chains → 0.
+
+```bash
+git clone https://github.com/gravion-ux/kerberos-delegation-chain-analyzer && cd kerberos-delegation-chain-analyzer && python3 delegation_analyzer.py sample_ad.json
+```
+
+![Real output on sample_ad.json: 7 domain-compromise chains, minimum remediation of 2 fixes](docs/demo.png)
 
 Offline analysis of Active Directory **Kerberos delegation abuse chains** —
 unconstrained delegation, constrained delegation (S4U2Self/S4U2Proxy), and
 resource-based constrained delegation (RBCD) — from a JSON snapshot.
 Pure Python 3 standard library, no network access, never contacts a domain
-controller.
+controller. No dependencies, nothing to install to try it.
 
 > For authorized security assessment and defence only. This tool analyses a
 > snapshot you supply; it performs no exploitation.
 
-**Author:** Priyanshu Kumar Thakur · **License:** MIT
+**Author:** Priyanshu Kumar Thakur · **License:** MIT · **Tests:** 31, stdlib only
 
 ## Why this exists (uniqueness)
 
@@ -106,7 +122,8 @@ MachineAccountQuota = 0 case). See `sample_ad.json` for a full example.
 
 ## Example output
 
-```
+```text
+$ python3 delegation_analyzer.py sample_ad.json
 Kerberos Delegation Chain Analysis -- corp.local
 ============================================================
 Unconstrained delegation (non-DC): ['WEB01$']
@@ -126,8 +143,23 @@ Domain-compromise delegation chains: 7
   Chain 1: 1 hop(s), score 10, directly exploitable
     backup-admin --[constrained]--> impersonate Administrator to cifs/dc01
 
+  Chain 2: 1 hop(s), score 13, exploitable with coercion
+    WEB01$ --[unconstrained]--> impersonate DC01$ to ldap/DC01 [needs coercion]
+
+  Chain 3: 2 hop(s), score 20, directly exploitable
+    svc-backup --[rbcd]--> impersonate backup-admin to cifs/FS01
+    backup-admin --[constrained]--> impersonate Administrator to cifs/dc01
+
+  Chain 4: 2 hop(s), score 20, directly exploitable
+    svc-sql --[constrained]--> impersonate backup-admin to mssqlsvc/sql01
+    backup-admin --[constrained]--> impersonate Administrator to cifs/dc01
+
   Chain 5: 2 hop(s), score 22, directly exploitable
     helpdesk --[rbcd-via-acl]--> impersonate backup-admin to cifs/FS01
+    backup-admin --[constrained]--> impersonate Administrator to cifs/dc01
+
+  Chain 6: 2 hop(s), score 23, exploitable with coercion
+    WEB01$ --[unconstrained]--> impersonate backup-admin to host/WEB01 [needs coercion]
     backup-admin --[constrained]--> impersonate Administrator to cifs/dc01
 
   Chain 7: 2 hop(s), score 25, conditional (needs a victim forwardable ticket first)
@@ -161,6 +193,21 @@ python3 -m unittest -v   # 31 tests, stdlib only
   on accounts holding delegation rights.
 - Re-run the analyzer after each change; `--fail-on-chain` gates CI on a
   fresh snapshot export.
+
+## Install (optional)
+
+No install is needed — the single file runs anywhere Python 3.10+ does.
+For a `kerberos-delegation-analyzer` command on your PATH:
+
+```bash
+pip install .
+kerberos-delegation-analyzer sample_ad.json
+```
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Good first issues are labelled
+[`good first issue`](https://github.com/gravion-ux/kerberos-delegation-chain-analyzer/labels/good%20first%20issue).
 
 ## Who is this for
 
