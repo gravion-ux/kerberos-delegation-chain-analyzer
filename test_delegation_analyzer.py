@@ -7,7 +7,8 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from delegation_analyzer import (Snapshot, analyze, chain_score,
-                                 chain_verdict, load_snapshot, render_summary)
+                                 chain_verdict, load_snapshot,
+                                 render_markdown, render_summary)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, "sample_ad.json")) as fh:
@@ -213,6 +214,59 @@ class TestCliAndReport(unittest.TestCase):
              "--fail-on-chain"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0)
         self.assertIn("chains: 0", r.stdout)
+
+
+class TestMarkdownHardenedAndUnknownPrincipal(unittest.TestCase):
+    def run_cli(self, *extra, sample="sample_ad.json"):
+        return subprocess.run(
+            [sys.executable, os.path.join(HERE, "delegation_analyzer.py"),
+             os.path.join(HERE, sample), *extra],
+            capture_output=True, text=True)
+
+    def test_markdown_report_has_all_chains_and_remediation(self):
+        report = analyze(snap())
+        md = render_markdown(report)
+        self.assertIn("# Kerberos Delegation Chain Analysis -- corp.local", md)
+        self.assertIn("| Unconstrained delegation (non-DC) | WEB01$ |", md)
+        self.assertEqual(md.count("### Chain "), 7)
+        self.assertIn("Minimum remediation (exact):** remove delegation "
+                      "from WEB01$, backup-admin", md)
+
+    def test_cli_format_markdown(self):
+        r = self.run_cli("--format", "markdown")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("## Domain-compromise delegation chains: 7", r.stdout)
+
+    def test_cli_json_alias_still_works(self):
+        r = self.run_cli("--json")
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual(json.loads(r.stdout)["domain"], "corp.local")
+
+    def test_hardened_sample_has_zero_chains(self):
+        report = analyze(load_snapshot(
+            os.path.join(HERE, "sample_hardened.json")))
+        self.assertEqual(report["chains"], [])
+        self.assertEqual(report["inventory"]["unconstrained"], [])
+        self.assertEqual(report["encryption_findings"], [])
+        r = self.run_cli("--fail-on-chain", sample="sample_hardened.json")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("chains: 0", r.stdout)
+
+    def test_unknown_from_principal_is_an_error(self):
+        r = self.run_cli("--from", "helpdeskk")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("error: unknown principal: helpdeskk", r.stderr)
+        self.assertEqual(r.stdout, "")
+
+    def test_unknown_remove_principal_is_an_error(self):
+        r = self.run_cli("--remove", "WEB02$")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("error: unknown principal: WEB02$", r.stderr)
+
+    def test_valid_from_principal_unchanged(self):
+        r = self.run_cli("--from", "helpdesk", "--summary")
+        self.assertEqual(r.returncode, 0)
+        self.assertTrue(r.stdout.startswith("FAIL corp.local:"))
 
 
 class TestSnapshotValidation(unittest.TestCase):

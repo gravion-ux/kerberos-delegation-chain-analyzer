@@ -89,8 +89,18 @@ python3 delegation_analyzer.py sample_ad.json
 python3 delegation_analyzer.py snapshot.json --from helpdesk
 python3 delegation_analyzer.py snapshot.json --remove WEB01$ --remove backup-admin
 python3 delegation_analyzer.py snapshot.json --json
+python3 delegation_analyzer.py snapshot.json --format markdown  # paste into reports
+python3 delegation_analyzer.py sample_hardened.json --fail-on-chain  # hardened estate: 0 chains, exit 0
 python3 delegation_analyzer.py snapshot.json --fail-on-chain   # CI gate, exit 2
 ```
+
+`--format {text,json,markdown}` selects the output format (`--json` stays
+as an alias). An unknown `--from` / `--remove` principal is an error
+(exit 1), never a silent "0 chains" result. `sample_hardened.json` shows
+the target state: tier-0 accounts in Protected Users / not-delegated, no
+unconstrained delegation on non-DCs, constrained delegation without
+protocol transition scoped to non-DC services, `MachineAccountQuota` 0
+and AES-only encryption.
 
 ### Snapshot format
 

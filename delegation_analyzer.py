@@ -11,7 +11,7 @@ License: MIT
 """
 from __future__ import annotations
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 import argparse
 import itertools
@@ -457,6 +457,51 @@ def render_text(report: dict) -> str:
     return "\n".join(lines)
 
 
+def _md_cell(value) -> str:
+    return str(value).replace("|", "\\|")
+
+
+def render_markdown(report: dict) -> str:
+    """Markdown report for pasting into audit findings."""
+    inv = report["inventory"]
+    lines = [f"# Kerberos Delegation Chain Analysis -- {report['domain']}", "",
+             "## Delegation inventory", "",
+             "| Category | Principals |", "| --- | --- |",
+             f"| Unconstrained delegation (non-DC) | "
+             f"{_md_cell(', '.join(inv['unconstrained']) or 'none')} |",
+             f"| Constrained delegation | "
+             f"{_md_cell(', '.join(inv['constrained']) or 'none')} |",
+             f"| Constrained without protocol transition | "
+             f"{_md_cell(', '.join(inv['constrained_no_protocol_transition']) or 'none')} |",
+             f"| RBCD configured on | "
+             f"{_md_cell(', '.join(inv['rbcd']) or 'none')} |", ""]
+    if report["blocked_privileged"]:
+        lines += ["## Privileged accounts delegation cannot impersonate", ""]
+        for b in report["blocked_privileged"]:
+            lines.append(f"- **{_md_cell(b['principal'])}**: {b['reason']}")
+        lines.append("")
+    if report["encryption_findings"]:
+        lines += ["## Encryption findings", ""]
+        for f in report["encryption_findings"]:
+            lines.append(f"- **[{f['severity'].upper()}] "
+                         f"{_md_cell(f['principal'])}** "
+                         f"({', '.join(f['encryption'])}): {f['issue']}")
+        lines.append("")
+    lines += [f"## Domain-compromise delegation chains: "
+              f"{len(report['chains'])}", ""]
+    for i, c in enumerate(report["chains"], 1):
+        lines += [f"### Chain {i}: {c['hops']} hop(s), score {c['score']}, "
+                  f"{c['verdict']}", ""]
+        for step in c["steps"]:
+            lines.append(f"- `{step}`")
+        lines.append("")
+    fix = report["minimum_remediation"]
+    lines.append(f"**Minimum remediation ({fix['method']}):** remove "
+                 f"delegation from {', '.join(fix['fix']) or 'nothing'} "
+                 f"({fix['chains_before']} chain(s) -> {fix['chains_after']})")
+    return "\n".join(lines)
+
+
 def render_summary(report: dict) -> str:
     """One-line verdict for CI logs."""
     chains = report["chains"]
@@ -478,7 +523,10 @@ def main(argv=None) -> int:
     ap.add_argument("--remove", action="append", default=[],
                     help="what-if: treat this principal's delegation as "
                          "remediated (repeatable)")
-    ap.add_argument("--json", action="store_true", help="JSON output")
+    ap.add_argument("--json", action="store_true",
+                    help="JSON output (alias for --format json)")
+    ap.add_argument("--format", choices=("text", "json", "markdown"),
+                    default=None, help="output format (default: text)")
     ap.add_argument("--summary", action="store_true",
                     help="one-line verdict for CI logs")
     ap.add_argument("--fail-on-chain", action="store_true",
@@ -489,10 +537,20 @@ def main(argv=None) -> int:
     except (OSError, json.JSONDecodeError, KeyError, ValueError) as exc:
         print(f"error: cannot load snapshot: {exc}", file=sys.stderr)
         return 1
+    # A typo'd principal must never look like a clean result: --from
+    # with an unknown name would report 0 chains, --remove would
+    # silently simulate removing nothing.
+    for name in ([args.start] if args.start else []) + list(args.remove):
+        if name not in snap.principals:
+            print(f"error: unknown principal: {name}", file=sys.stderr)
+            return 1
     report = analyze(snap, start=args.start,
                      removed=frozenset(args.remove))
-    print(json.dumps(report, indent=2) if args.json else
-          render_summary(report) if args.summary else render_text(report))
+    fmt = args.format or ("json" if args.json else "text")
+    print(render_summary(report) if args.summary else
+          json.dumps(report, indent=2) if fmt == "json" else
+          render_markdown(report) if fmt == "markdown" else
+          render_text(report))
     if args.fail_on_chain and report["chains"]:
         return 2
     return 0
