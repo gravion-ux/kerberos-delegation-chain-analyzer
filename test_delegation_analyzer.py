@@ -214,6 +214,32 @@ class TestCliAndReport(unittest.TestCase):
         self.assertEqual(r.returncode, 0)
         self.assertIn("chains: 0", r.stdout)
 
+    def test_cli_rejects_unknown_from_principal(self):
+        r = subprocess.run(
+            [sys.executable, os.path.join(HERE, "delegation_analyzer.py"),
+             os.path.join(HERE, "sample_ad.json"),
+             "--from", "helpdeskk"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout, "")
+        self.assertIn("error: unknown principal: helpdeskk", r.stderr)
+
+    def test_cli_rejects_unknown_remove_principal(self):
+        r = subprocess.run(
+            [sys.executable, os.path.join(HERE, "delegation_analyzer.py"),
+             os.path.join(HERE, "sample_ad.json"),
+             "--remove", "WEB02$"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout, "")
+        self.assertIn("error: unknown principal: WEB02$", r.stderr)
+
+    def test_cli_accepts_known_from_principal(self):
+        r = subprocess.run(
+            [sys.executable, os.path.join(HERE, "delegation_analyzer.py"),
+             os.path.join(HERE, "sample_ad.json"),
+             "--from", "WEB01$"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("Domain-compromise delegation chains:", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

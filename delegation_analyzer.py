@@ -465,6 +465,14 @@ def main(argv=None) -> int:
     except (OSError, json.JSONDecodeError, KeyError) as exc:
         print(f"error: cannot load snapshot: {exc}", file=sys.stderr)
         return 1
+    known = set(snap.principals)
+    if args.start is not None and args.start not in known:
+        print(f"error: unknown principal: {args.start}", file=sys.stderr)
+        return 1
+    for name in args.remove:
+        if name not in known:
+            print(f"error: unknown principal: {name}", file=sys.stderr)
+            return 1
     report = analyze(snap, start=args.start,
                      removed=frozenset(args.remove))
     print(json.dumps(report, indent=2) if args.json else render_text(report))
