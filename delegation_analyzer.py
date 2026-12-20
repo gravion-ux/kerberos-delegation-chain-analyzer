@@ -100,8 +100,20 @@ class Snapshot:
         self.domain = data.get("domain", "unknown")
         self.machine_account_quota = data.get("machine_account_quota", 10)
         self.principals: dict[str, Principal] = {}
+        seen: set[str] = set()
         for raw in data.get("principals", []):
+            name = raw.get("name")
+            if not name:
+                raise ValueError("principal entry missing 'name'")
+            if name in seen:
+                raise ValueError(f"duplicate principal in snapshot: {name}")
+            seen.add(name)
             d = raw.get("delegation", {}) or {}
+            mode = d.get("mode", "none")
+            if mode not in ("none", "unconstrained", "constrained"):
+                raise ValueError(
+                    f"unknown delegation mode {mode!r} for principal {name} "
+                    "(expected none|unconstrained|constrained)")
             p = Principal(
                 name=raw["name"],
                 type=raw.get("type", "user"),
@@ -109,7 +121,7 @@ class Snapshot:
                 privileged=raw.get("privileged", False),
                 is_dc=raw.get("is_dc", False),
                 spns=list(raw.get("spns", [])),
-                delegation_mode=d.get("mode", "none"),
+                delegation_mode=mode,
                 protocol_transition=d.get("protocol_transition", False),
                 allowed_to=list(d.get("allowed_to", [])),
                 rbcd_allowed_from=list(raw.get("rbcd_allowed_from", [])),
@@ -445,6 +457,16 @@ def render_text(report: dict) -> str:
     return "\n".join(lines)
 
 
+def render_summary(report: dict) -> str:
+    """One-line verdict for CI logs."""
+    chains = report["chains"]
+    fix = report["minimum_remediation"]
+    verdict = "FAIL" if chains else "OK"
+    return (f"{verdict} {report['domain']}: {len(chains)} delegation "
+            f"chain(s) to Domain Admin; minimum remediation: remove "
+            f"delegation from {', '.join(fix['fix']) or 'nothing'}")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
         description="Offline Kerberos delegation abuse-chain analyzer "
@@ -457,17 +479,20 @@ def main(argv=None) -> int:
                     help="what-if: treat this principal's delegation as "
                          "remediated (repeatable)")
     ap.add_argument("--json", action="store_true", help="JSON output")
+    ap.add_argument("--summary", action="store_true",
+                    help="one-line verdict for CI logs")
     ap.add_argument("--fail-on-chain", action="store_true",
                     help="exit 2 if any domain-compromise chain exists (CI gate)")
     args = ap.parse_args(argv)
     try:
         snap = load_snapshot(args.snapshot)
-    except (OSError, json.JSONDecodeError, KeyError) as exc:
+    except (OSError, json.JSONDecodeError, KeyError, ValueError) as exc:
         print(f"error: cannot load snapshot: {exc}", file=sys.stderr)
         return 1
     report = analyze(snap, start=args.start,
                      removed=frozenset(args.remove))
-    print(json.dumps(report, indent=2) if args.json else render_text(report))
+    print(json.dumps(report, indent=2) if args.json else
+          render_summary(report) if args.summary else render_text(report))
     if args.fail_on_chain and report["chains"]:
         return 2
     return 0

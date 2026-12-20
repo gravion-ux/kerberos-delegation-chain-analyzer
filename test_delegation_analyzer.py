@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from delegation_analyzer import (Snapshot, analyze, chain_score,
-                                 chain_verdict, load_snapshot)
+                                 chain_verdict, load_snapshot, render_summary)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, "sample_ad.json")) as fh:
@@ -213,6 +213,28 @@ class TestCliAndReport(unittest.TestCase):
              "--fail-on-chain"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0)
         self.assertIn("chains: 0", r.stdout)
+
+
+class TestSnapshotValidation(unittest.TestCase):
+    def test_duplicate_principal_rejected(self):
+        def dup(d): d["principals"].append(dict(d["principals"][0]))
+        with self.assertRaisesRegex(ValueError, "duplicate principal"):
+            snap(dup)
+
+    def test_unknown_delegation_mode_rejected(self):
+        def bad(d): d["principals"][0]["delegation"] = {"mode": "sideways"}
+        with self.assertRaisesRegex(ValueError, "unknown delegation mode"):
+            snap(bad)
+
+    def test_missing_name_rejected(self):
+        def bad(d): d["principals"][0].pop("name")
+        with self.assertRaisesRegex(ValueError, "missing 'name'"):
+            snap(bad)
+
+    def test_summary_is_one_line_with_verdict(self):
+        line = render_summary(analyze(snap()))
+        self.assertNotIn("\n", line)
+        self.assertTrue(line.startswith(("OK ", "FAIL ")))
 
 
 if __name__ == "__main__":
