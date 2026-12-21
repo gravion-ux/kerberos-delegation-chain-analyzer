@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kerberos-delegation-chain-analyzer"
-version = "1.0.0"
+version = "1.1.0"
 description = "Find Kerberos delegation abuse chains to Domain Admin: unconstrained, constrained S4U and RBCD attack paths in Active Directory, offline, with minimum fix-set"
 readme = "README.md"
 requires-python = ">=3.10"

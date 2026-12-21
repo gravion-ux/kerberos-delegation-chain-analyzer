@@ -2,7 +2,7 @@
 
 All notable changes to Kerberos Delegation Chain Analyzer are recorded here.
 
-## Unreleased
+## [1.1.0] - 2026-12-21
 
 ### Added
 - `--format {text,json,markdown}` output (Markdown report export for audit findings; `--json` kept as an alias).
